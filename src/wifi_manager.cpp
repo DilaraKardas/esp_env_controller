@@ -63,3 +63,28 @@ void handleWiFiLoop() {
         Serial.println(WiFi.status());
     }
 }
+
+bool isWiFiConfigured() {
+    return pendingSSID.length() > 0;
+}
+
+void startWiFiSetupMode() {
+    Serial.println("\n[WIFI SETUP] Kayitli ag silindi, kurulum moduna geciliyor...");
+
+    // Kayıtlı bilgileri sil (wifi_manager'ın kendi açık Preferences nesnesiyle)
+    preferences.clear();
+
+    pendingSSID = "";
+    pendingPassword = "";
+    connectionInProgress = false;
+    ntpConfigured = false;
+
+    // Mevcut ağdan kop, sonra AP'yi temiz şekilde yeniden başlat
+    WiFi.disconnect(true, true);
+    delay(100);
+    WiFi.mode(WIFI_AP_STA);
+    WiFi.softAP(apSSID, apPassword);
+
+    Serial.print("AP IP: ");
+    Serial.println(WiFi.softAPIP());
+}

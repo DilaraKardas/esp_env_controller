@@ -11,5 +11,7 @@ extern unsigned long connectionStartTime;
 
 void initializeWiFi();
 void handleWiFiLoop();
+void startWiFiSetupMode();
+bool isWiFiConfigured();
 
 #endif

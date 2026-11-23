@@ -3,11 +3,15 @@
 
 #include <Arduino.h>
 
-// Open-Meteo'dan hava durumu verisini çeken fonksiyon
-void fetchWeatherData();
-
-// Çekilen son sıcaklık bilgisini diğer modüllerle paylaşmak için extern tanım
 extern float currentWeatherTemperature;
 extern float currentWeatherHumidity;
+
+extern String currentCity;
+extern float currentLatitude;
+extern float currentLongitude;
+
+bool fetchLocationFromIP();
+void fetchWeatherData();
+void handleWeatherLoop();
 
 #endif

@@ -3,6 +3,7 @@
 #include "wifi_manager.h"
 #include <WebServer.h>
 #include <WiFi.h>
+#include <sensor_manager.h>
 
 WebServer server(80);
 
@@ -329,7 +330,6 @@ const char PAGE[] PROGMEM = R"rawliteral(
         }
     }
 
-    // Lamba kontrol fonksiyonu
     async function controlLight(action) {
         try {
             const response = await fetch("/api/light/" + action, { method: "POST" });
@@ -342,15 +342,11 @@ const char PAGE[] PROGMEM = R"rawliteral(
         }
     }
 
-    // Arayüzdeki lamba durumunu güncelleyen yardımcı fonksiyon
     function updateLightUI(isOn) {
         const statusText = document.getElementById("lightStatusText");
         statusText.textContent = isOn ? "ON" : "OFF";
         statusText.style.color = isOn ? "#16a34a" : "#dc2626";
     }
-
-    // updateDashboard fonksiyonunun içindeki try-catch bloğuna şu satırı ekle:
-    // updateUI(data.lightState); (veya doğrudan statusText güncellenebilir)
 
     function drawChart() {
         const canvas = document.getElementById("temperatureChart");
@@ -560,9 +556,9 @@ const char SETUP_PAGE[] PROGMEM = R"rawliteral(
 // Web page handler (Wi-Fi durumuna göre dinamik yönlendirme)
 void handleRoot() {
     if (WiFi.status() == WL_CONNECTED) {
-        server.send_P(200, "text/html", PAGE);        // Wi-Fi bağlıysa Dashboard göster
+        server.send_P(200, "text/html", PAGE); 
     } else {
-        server.send_P(200, "text/html", SETUP_PAGE);  // Bağlı değilse/Setup modundaysa Kurulum Sayfası göster
+        server.send_P(200, "text/html", SETUP_PAGE); 
     }
 }
 
@@ -582,7 +578,6 @@ void handleConnect() {
 
     pendingSSID = ssid;
     pendingPassword = password;
-
     connectionInProgress = true;
     connectionStartTime = millis();
 
@@ -625,7 +620,7 @@ void handleStatus() {
     String ip = connected ? WiFi.localIP().toString() : "";
 
     String json = "{\"state\":\"" + state +
-                  "\",\"connected\":" + String(connected ? "true" : "false") +
+                  "\",\"connected\":" + String(connected ? true : false) +
                   ",\"message\":\"" + message +
                   "\",\"ip\":\"" + ip + "\"}";
 
@@ -647,15 +642,14 @@ void handleLightOff(){
 }
 
 void handleSensorData() {
-    // Sensor/system simulation data
-    float elapsedTime = millis() / 1000.0f;
-    float temperature = 25.4f + 1.2f * sinf(elapsedTime * 0.35f);
-    float humidity = 48.2f + 3.0f * sinf(elapsedTime * 0.22f + 1.0f);
+    bool tempIsOutdoor = false;
+    bool humIsOutdoor  = false;
+    float temperature  = getEffectiveTemperature(tempIsOutdoor);
+    float humidity     = getEffectiveHumidity(humIsOutdoor);
 
     struct tm timeInfo;
     char dateBuffer[11] = "--.--.----";
     char timeBuffer[9] = "--:--:--";
-
     bool timeSynced = getLocalTime(&timeInfo, 50);
 
     if (timeSynced) {
@@ -666,6 +660,8 @@ void handleSensorData() {
     String json = "{";
     json += "\"temperature\":" + String(temperature, 1) + ",";
     json += "\"humidity\":" + String(humidity, 1) + ",";
+    json += "\"tempSource\":\"" + String(tempIsOutdoor ? "outdoor" : "sensor") + "\",";
+    json += "\"humSource\":\"" + String(humIsOutdoor ? "outdoor" : "sensor") + "\",";
     json += "\"weatherTemp\":" + String(currentWeatherTemperature, 1) + ",";
     json += "\"weatherHum\":" + String(currentWeatherHumidity, 1) + ",";
     json += "\"cityName\":\"" + currentCity + "\",";
