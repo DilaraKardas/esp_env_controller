@@ -4,7 +4,7 @@
 #include <Arduino.h>
 
 // ESP32 Access Point credentials
-extern const char* const apSSID;
+extern String apSSID;
 extern const char* const apPassword;
 extern const unsigned long CONNECTION_TIMEOUT;
 

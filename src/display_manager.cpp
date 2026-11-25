@@ -7,15 +7,14 @@
 
 LGFX gfx;
 
-// ===================== Renkler =====================
-static const uint32_t COLOR_BG         = 0x1803;
-static const uint32_t COLOR_CARD       = 0x291017;
+static const uint32_t COLOR_BG         = 0xFFFFFF;
+static const uint32_t COLOR_CARD       = 0xFDF4F6;
 static const uint32_t COLOR_BORDER     = 0xAB2041;
-static const uint32_t COLOR_LINE       = 0x5A2330;
-static const uint32_t COLOR_TEXT       = 0xF3E2E6;
-static const uint32_t COLOR_TEXT_DIM   = 0xE5B8C2;
+static const uint32_t COLOR_LINE       = 0xE8C5CE;
+static const uint32_t COLOR_TEXT       = 0x2A161B;
+static const uint32_t COLOR_TEXT_DIM   = 0x7A5C63;
 static const uint32_t COLOR_TEXT_MUTED = 0x9E7B83;
-static const uint32_t COLOR_GREEN      = 0x4ADE80;
+static const uint32_t COLOR_GREEN      = 0x15803D;
 static const uint32_t COLOR_BTN_ON     = 0x16A34A;
 static const uint32_t COLOR_BTN_OFF    = 0xDC2626;
 
@@ -23,11 +22,13 @@ static const uint32_t COLOR_BTN_OFF    = 0xDC2626;
 static DisplayMode currentMode = MODE_CLOCK;
 static bool pageDirty = true;          // true ise sayfa baştan çizilir
 
-static String lastClockTime  = "";
-static String lastClockDate  = "";
+static String lastClockTime   = "";
+static String lastClockDate   = "";
 static String lastHeaderDrawn = "";
 static float lastShownTemp = NAN;
 static float lastShownHum  = NAN;
+
+static int8_t lastLightDrawn[MAX_LIGHTS];   // -1: henüz çizilmedi, 0: OFF, 1: ON
 
 static void setMode(DisplayMode m) {
     currentMode = m;
@@ -81,6 +82,18 @@ static Rect centerButtonRect() {
     return { (gfx.width() - bw) / 2, (gfx.height() - bh) / 2, bw, bh };
 }
 
+// Işık kartları: 4 sütun x 2 satır ızgara (index 0-3 üst satır, 4-7 alt satır)
+static Rect lightCardRect(int index) {
+    const int cols = 4, gap = 6, margin = 12;
+    int top    = HEADER_H + 12;
+    int areaH  = gfx.height() - top - BACK_H - 18;
+    int cardW  = (gfx.width() - 2 * margin - (cols - 1) * gap) / cols;
+    int cardH  = (areaH - gap) / 2;
+    int col    = index % cols;
+    int row    = index / cols;
+    return { margin + col * (cardW + gap), top + row * (cardH + gap), cardW, cardH };
+}
+
 // ===================== Çizim yardımcıları =====================
 static void drawButton(const Rect& r, const char* label, uint32_t fill,
                        uint32_t border, uint32_t textColor, int textSize) {
@@ -97,7 +110,7 @@ static void drawMenuCard(const Rect& r, const char* title, const char* subtitle)
     gfx.drawRoundRect(r.x, r.y, r.w, r.h, 10, COLOR_BORDER);
 
     gfx.setTextDatum(MC_DATUM);
-    gfx.setTextColor(TFT_WHITE, COLOR_CARD);
+    gfx.setTextColor(COLOR_BORDER, COLOR_CARD);
     gfx.setTextSize(2);
     gfx.drawString(title, r.x + r.w / 2, r.y + r.h / 2 - 8);
 
@@ -114,10 +127,10 @@ static void drawPageChrome(const char* title) {
     gfx.fillScreen(COLOR_BG);
     gfx.drawFastHLine(12, HEADER_H, w - 24, COLOR_LINE);
 
-    drawButton(backButtonRect(), "< Back", COLOR_CARD, COLOR_BORDER, COLOR_TEXT, 2);
+    drawButton(backButtonRect(), "< Back", COLOR_CARD, COLOR_BORDER, COLOR_BORDER, 2);
 
     gfx.setTextDatum(MR_DATUM);
-    gfx.setTextColor(COLOR_TEXT_DIM, COLOR_BG);
+    gfx.setTextColor(COLOR_BORDER, COLOR_BG);
     gfx.setTextSize(2);
     gfx.drawString(title, w - 12, h - 6 - BACK_H / 2);
 }
@@ -167,7 +180,7 @@ static void drawValueCard(const Rect& r, const char* label, const String& value,
     gfx.drawString(label, cx, r.y + 12);
 
     gfx.setTextDatum(MC_DATUM);
-    gfx.setTextColor(isFallback ? COLOR_GREEN : (uint32_t)TFT_WHITE, COLOR_CARD);
+    gfx.setTextColor(isFallback ? COLOR_GREEN : COLOR_BORDER, COLOR_CARD);
     gfx.setTextSize(3);
     gfx.drawString(value, cx, r.y + r.h / 2 + 4);
 
@@ -177,6 +190,32 @@ static void drawValueCard(const Rect& r, const char* label, const String& value,
         gfx.setTextSize(1);
         gfx.drawString(city, cx, r.y + r.h - 8);
     }
+}
+
+static void drawLightCard(int index) {
+    const LightDevice* l = getLightByIndex(index);
+    if (!l) return;
+
+    Rect r = lightCardRect(index);
+    uint32_t fill       = l->isOn ? COLOR_BTN_ON : COLOR_CARD;
+    uint32_t border     = l->isOn ? COLOR_BTN_ON : COLOR_BORDER;
+    uint32_t nameColor  = l->isOn ? (uint32_t)TFT_WHITE : COLOR_TEXT;
+    uint32_t stateColor = l->isOn ? (uint32_t)TFT_WHITE : COLOR_BORDER;
+
+    gfx.fillRoundRect(r.x, r.y, r.w, r.h, 8, fill);
+    gfx.drawRoundRect(r.x, r.y, r.w, r.h, 8, border);
+
+    int cx = r.x + r.w / 2;
+    int cy = r.y + r.h / 2;
+
+    gfx.setTextDatum(MC_DATUM);
+    gfx.setTextColor(nameColor, fill);
+    gfx.setTextSize(1);
+    gfx.drawString(l->name, cx, cy - 12);
+
+    gfx.setTextColor(stateColor, fill);
+    gfx.setTextSize(2);
+    gfx.drawString(l->isOn ? "ON" : "OFF", cx, cy + 10);
 }
 
 // ===================== Sayfalar =====================
@@ -195,7 +234,7 @@ static void drawClockScreen(const ScreenData& data) {
     if (data.timeStr != lastClockTime) {
         gfx.fillRect(0, h / 2 - 55, w, 75, COLOR_BG);
         gfx.setTextDatum(MC_DATUM);
-        gfx.setTextColor(TFT_WHITE, COLOR_BG);
+        gfx.setTextColor(COLOR_BORDER, COLOR_BG);
         gfx.setTextSize(4);
         gfx.drawString(data.timeStr.length() ? data.timeStr : "--:--:--", w / 2, h / 2 - 18);
         lastClockTime = data.timeStr;
@@ -204,7 +243,7 @@ static void drawClockScreen(const ScreenData& data) {
     if (data.dateStr != lastClockDate) {
         gfx.fillRect(0, h / 2 + 25, w, 40, COLOR_BG);
         gfx.setTextDatum(MC_DATUM);
-        gfx.setTextColor(COLOR_TEXT_DIM, COLOR_BG);
+        gfx.setTextColor(COLOR_TEXT, COLOR_BG);
         gfx.setTextSize(2);
         gfx.drawString(data.dateStr.length() ? data.dateStr : "--.--.----", w / 2, h / 2 + 42);
         lastClockDate = data.dateStr;
@@ -232,10 +271,26 @@ static void drawSensorsPage(const ScreenData& d) {
 static void drawLightsPage(const ScreenData& d) {
     if (pageDirty) {
         drawPageChrome("Lights");
-        drawButton(leftCardRect(),  "ON",  COLOR_BTN_ON,  COLOR_BTN_ON,  TFT_WHITE, 4);
-        drawButton(rightCardRect(), "OFF", COLOR_BTN_OFF, COLOR_BTN_OFF, TFT_WHITE, 4);
+        for (int i = 0; i < MAX_LIGHTS; i++) lastLightDrawn[i] = -1;
+
+        if (getLightCount() == 0) {
+            gfx.setTextDatum(MC_DATUM);
+            gfx.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+            gfx.setTextSize(1);
+            gfx.drawString("No lights defined", gfx.width() / 2, gfx.height() / 2);
+        }
     }
     drawHeader(d, pageDirty);
+
+    // Sadece durumu değişen kartı yeniden çiz
+    for (int i = 0; i < getLightCount(); i++) {
+        const LightDevice* l = getLightByIndex(i);
+        int8_t s = l->isOn ? 1 : 0;
+        if (lastLightDrawn[i] != s) {
+            drawLightCard(i);
+            lastLightDrawn[i] = s;
+        }
+    }
 }
 
 static void drawWeatherPage(const ScreenData& d) {
@@ -290,29 +345,34 @@ static void drawWiFiSetupScreen() {
     if (!pageDirty) return;   // bir kez çiz
 
     int w = gfx.width();
+    int h = gfx.height();
     gfx.fillScreen(COLOR_BG);
     gfx.setTextDatum(MC_DATUM);
 
-    gfx.setTextColor(TFT_WHITE, COLOR_BG);
+    gfx.setTextColor(COLOR_BORDER, COLOR_BG);
     gfx.setTextSize(2);
-    gfx.drawString("WiFi Setup", w / 2, 20);
+    gfx.drawString("WiFi Setup", w / 2, h * 8 / 100);
 
     gfx.setTextSize(1);
     gfx.setTextColor(COLOR_TEXT_DIM, COLOR_BG);
-    gfx.drawString("1) Connect your phone to:", w / 2, 55);
+    gfx.drawString("1) Connect your phone to:", w / 2, h * 23 / 100);
 
     gfx.setTextSize(2);
     gfx.setTextColor(COLOR_GREEN, COLOR_BG);
-    gfx.drawString(apSSID, w / 2, 80);
+    gfx.drawString(apSSID, w / 2, h * 33 / 100);
 
     gfx.setTextSize(1);
     gfx.setTextColor(COLOR_TEXT_DIM, COLOR_BG);
-    gfx.drawString(String("Password: ") + apPassword, w / 2, 105);
+    gfx.drawString(String("Password: ") + apPassword, w / 2, h * 44 / 100);
 
-    gfx.drawString("2) Open in browser:", w / 2, 135);
+    gfx.drawString("2) Open in browser:", w / 2, h * 56 / 100);
     gfx.setTextSize(2);
-    gfx.setTextColor(TFT_WHITE, COLOR_BG);
-    gfx.drawString(WiFi.softAPIP().toString(), w / 2, 160);
+    gfx.setTextColor(COLOR_BORDER, COLOR_BG);
+    gfx.drawString(WiFi.softAPIP().toString(), w / 2, h * 67 / 100);
+
+    gfx.setTextSize(1);
+    gfx.setTextColor(COLOR_TEXT_MUTED, COLOR_BG);
+    gfx.drawString(String("Device MAC: ") + WiFi.macAddress(), w / 2, h * 82 / 100);
 }
 
 // ===================== Dışarıya açık fonksiyonlar =====================
@@ -327,8 +387,6 @@ void initializeDisplay() {
 }
 
 void handleScreenTouch(int x, int y) {
-    Serial.printf("[TOUCH] x=%d y=%d | ekran=%dx%d | mode=%d\n",
-              x, y, (int)gfx.width(), (int)gfx.height(), (int)currentMode);
     switch (currentMode) {
         case MODE_WIFI_SETUP:
             return;
@@ -338,30 +396,37 @@ void handleScreenTouch(int x, int y) {
             break;
 
         case MODE_HOME:
-            if (backHitRect().contains(x, y))       setMode(MODE_CLOCK);
+            if (backHitRect().contains(x, y))          setMode(MODE_CLOCK);
             else if (leftCardRect().contains(x, y))    setMode(MODE_SENSORS);
             else if (rightCardRect().contains(x, y))   setMode(MODE_DISCOVERY);
             break;
 
         case MODE_SENSORS:
-            if (backHitRect().contains(x, y))       setMode(MODE_HOME);
+            if (backHitRect().contains(x, y))          setMode(MODE_HOME);
             else if (leftCardRect().contains(x, y))    setMode(MODE_LIGHTS);
             else if (rightCardRect().contains(x, y))   setMode(MODE_WEATHER);
             break;
 
         case MODE_LIGHTS:
-            if (backHitRect().contains(x, y))       setMode(MODE_SENSORS);
-            else if (leftCardRect().contains(x, y))    lightsTurnOn();
-            else if (rightCardRect().contains(x, y))   lightsTurnOff();
+            if (backHitRect().contains(x, y)) {
+                setMode(MODE_SENSORS);
+            } else {
+                for (int i = 0; i < getLightCount(); i++) {
+                    if (lightCardRect(i).contains(x, y)) {
+                        lightToggleById(getLightByIndex(i)->id);
+                        break;
+                    }
+                }
+            }
             break;
 
         case MODE_WEATHER:
-            if (backHitRect().contains(x, y))       setMode(MODE_SENSORS);
+            if (backHitRect().contains(x, y))          setMode(MODE_SENSORS);
             break;
 
         case MODE_DISCOVERY:
-            if (backHitRect().contains(x, y))       setMode(MODE_HOME);
-            else if (centerButtonRect().contains(x, y)) connectNewDevice();
+            if (backHitRect().contains(x, y))            setMode(MODE_HOME);
+            else if (centerButtonRect().contains(x, y))  connectNewDevice();
             break;
     }
 }

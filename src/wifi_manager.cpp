@@ -5,20 +5,38 @@
 
 static Preferences preferences;
 
+String apSSID = "";
+
 String pendingSSID = "";
 String pendingPassword = "";
 bool connectionInProgress = false;
 unsigned long connectionStartTime = 0;
 static bool ntpConfigured = false;
 
+// AP'nin MAC adresinin son 4 hanesinden ağ adını üretir.
+// WiFi.mode() çağrıldıktan SONRA kullanılmalı.
+static void buildApSsid() {
+    uint8_t mac[6];
+    WiFi.macAddress(mac);   // çipin asıl (fabrika) MAC adresi
+    char suffix[7];
+    snprintf(suffix, sizeof(suffix), "%02X%02X%02X", mac[3], mac[4], mac[5]);
+    apSSID = String("smart_home_") + suffix;
+}
+
 void initializeWiFi() {
     WiFi.mode(WIFI_AP_STA);
-    bool apStarted = WiFi.softAP(apSSID, apPassword);
+    buildApSsid();
+
+    bool apStarted = WiFi.softAP(apSSID.c_str(), apPassword);
 
     if (apStarted) {
         Serial.println("Access Point started.");
+        Serial.print("AP SSID: ");
+        Serial.println(apSSID);
         Serial.print("AP IP: ");
         Serial.println(WiFi.softAPIP());
+        Serial.print("AP MAC: ");
+        Serial.println(WiFi.softAPmacAddress());
     } else {
         Serial.println("Access Point failed!");
     }
@@ -49,7 +67,7 @@ void handleWiFiLoop() {
         Serial.println("\nWiFi connected successfully!");
         Serial.print("IP Address: ");
         Serial.println(WiFi.localIP());
-        
+
         preferences.putString("ssid", pendingSSID);
         preferences.putString("password", pendingPassword);
         Serial.println("Credentials saved!");
@@ -71,7 +89,7 @@ bool isWiFiConfigured() {
 void startWiFiSetupMode() {
     Serial.println("\n[WIFI SETUP] Kayitli ag silindi, kurulum moduna geciliyor...");
 
-    // Kayıtlı bilgileri sil (wifi_manager'ın kendi açık Preferences nesnesiyle)
+    // Kayıtlı bilgileri sil
     preferences.clear();
 
     pendingSSID = "";
@@ -83,7 +101,7 @@ void startWiFiSetupMode() {
     WiFi.disconnect(true, true);
     delay(100);
     WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP(apSSID, apPassword);
+    WiFi.softAP(apSSID.c_str(), apPassword);
 
     Serial.print("AP IP: ");
     Serial.println(WiFi.softAPIP());
