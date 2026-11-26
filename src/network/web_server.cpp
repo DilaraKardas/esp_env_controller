@@ -3,7 +3,7 @@
 #include "wifi_manager.h"
 #include <WebServer.h>
 #include <WiFi.h>
-#include <sensor_manager.h>
+#include <sensor/sensor_manager.h>
 
 WebServer server(80);
 

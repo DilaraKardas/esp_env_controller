@@ -3,12 +3,12 @@
 #include <Preferences.h>
 #include <time.h>
 #include "config.h"
-#include "LovyanGFX_Driver.h"
-#include "wifi_manager.h"
-#include "web_server.h"
-#include "display_manager.h"
-#include "weather_manager.h"
-#include "sensor_manager.h"
+#include "display/LovyanGFX_Driver.h"
+#include "network/wifi_manager.h"
+#include "network/web_server.h"
+#include "display/display_manager.h"
+#include "network/weather_manager.h"
+#include "sensor/sensor_manager.h"
 
 extern LGFX gfx;
 extern float currentWeatherTemperature;

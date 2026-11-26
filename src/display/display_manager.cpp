@@ -1,6 +1,6 @@
 #include "display_manager.h"
 #include "LovyanGFX_Driver.h"
-#include "device_manager.h"
+#include "core/device_manager.h"
 #include <WiFi.h>
 #include "config.h"
 #include <math.h>
