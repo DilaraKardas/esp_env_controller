@@ -8,7 +8,9 @@ enum DisplayMode {
     MODE_LIGHTS,      // ON / OFF butonları
     MODE_WEATHER,     // sıcaklık + nem
     MODE_DISCOVERY,   // cihaz listesi + Connect New Device
-    MODE_WIFI_SETUP   // WiFi kurulum ekranı
+    MODE_WIFI_SETUP,   // WiFi kurulum ekranı
+    MODE_WEATHER_SETTINGS,
+    MODE_WEATHER_WEB
 };
 
 struct ScreenData {

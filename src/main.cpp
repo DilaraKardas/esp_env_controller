@@ -11,9 +11,6 @@
 #include "sensor/sensor_manager.h"
 
 extern LGFX gfx;
-extern float currentWeatherTemperature;
-extern float currentWeatherHumidity;
-extern String currentCity;
 
 const int BOOT_BUTTON_PIN = 0; // GPIO pin for the boot button
 
@@ -21,6 +18,7 @@ void setup() {
     Serial.begin(115200);
     pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
 
+    initializeWeatherManager();
     initializeSensors();
     initializeDisplay();
     initializeWiFi();

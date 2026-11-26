@@ -3,6 +3,7 @@
 #include "core/device_manager.h"
 #include <WiFi.h>
 #include "config.h"
+#include "network/weather_manager.h"
 #include <math.h>
 
 LGFX gfx;
@@ -80,6 +81,58 @@ static Rect centerButtonRect() {
     if (bw > 260) bw = 260;
     int bh = 44;
     return { (gfx.width() - bw) / 2, (gfx.height() - bh) / 2, bw, bh };
+}
+
+static Rect weatherSettingsButtonRect() {
+    return { gfx.width() - 100, HEADER_H + 5, 88, 30 };
+}
+
+static Rect weatherLeftCardRect() {
+    int top = HEADER_H + 40;
+    int cardW = (gfx.width() - 36) / 2;
+    int cardH = gfx.height() - top - BACK_H - 18;
+
+    return { 12, top, cardW, cardH };
+}
+
+static Rect weatherRightCardRect() {
+    Rect r = weatherLeftCardRect();
+    r.x = 24 + r.w;
+
+    return r;
+}
+
+static Rect weatherOptionRect(int index) {
+    const int margin = 12;
+    const int gap = 5;
+    const int top = HEADER_H + 12;
+    const int buttonH = 30;
+
+    int width = (gfx.width() - 2 * margin - gap) / 2;
+
+    if (index == 0) {
+        return { margin, top, gfx.width() - 2 * margin, buttonH };
+    }
+
+    if (index >= 1 && index <= 4) {
+        int cityIndex = index - 1;
+        int col = cityIndex % 2;
+        int row = cityIndex / 2;
+
+        return {
+            margin + col * (width + gap),
+            top + buttonH + gap + row * (buttonH + gap),
+            width,
+            buttonH
+        };
+    }
+
+    return {
+        margin,
+        top + 3 * (buttonH + gap),
+        gfx.width() - 2 * margin,
+        buttonH
+    };
 }
 
 // Işık kartları: 4 sütun x 2 satır ızgara (index 0-3 üst satır, 4-7 alt satır)
@@ -296,33 +349,137 @@ static void drawLightsPage(const ScreenData& d) {
 static void drawWeatherPage(const ScreenData& d) {
     if (pageDirty) {
         drawPageChrome("Weather");
-        Rect l = leftCardRect();
-        Rect r = rightCardRect();
+
+        Rect l = weatherLeftCardRect();
+        Rect r = weatherRightCardRect();
+
         gfx.fillRoundRect(l.x, l.y, l.w, l.h, 10, COLOR_CARD);
         gfx.drawRoundRect(l.x, l.y, l.w, l.h, 10, COLOR_BORDER);
+
         gfx.fillRoundRect(r.x, r.y, r.w, r.h, 10, COLOR_CARD);
         gfx.drawRoundRect(r.x, r.y, r.w, r.h, 10, COLOR_BORDER);
+
+        drawButton(
+            weatherSettingsButtonRect(),
+            "Settings",
+            COLOR_CARD,
+            COLOR_BORDER,
+            COLOR_BORDER,
+            1
+        );
     }
+
     drawHeader(d, pageDirty);
 
     bool tempIsOutdoor = false;
-    bool humIsOutdoor  = false;
+    bool humIsOutdoor = false;
+
     float tempVal = resolveTemperature(d, tempIsOutdoor);
-    float humVal  = resolveHumidity(d, humIsOutdoor);
+    float humVal = resolveHumidity(d, humIsOutdoor);
 
     if (isnan(lastShownTemp) || fabsf(tempVal - lastShownTemp) > 0.05f) {
-        drawValueCard(leftCardRect(),
-                      tempIsOutdoor ? "OUTDOOR TEMP" : "SENSOR TEMP",
-                      String(tempVal, 1) + " C", tempIsOutdoor, d.cityName);
+        drawValueCard(
+            weatherLeftCardRect(),
+            tempIsOutdoor ? "OUTDOOR TEMP" : "SENSOR TEMP",
+            String(tempVal, 1) + " C",
+            tempIsOutdoor,
+            d.cityName
+        );
+
         lastShownTemp = tempVal;
     }
 
     if (isnan(lastShownHum) || fabsf(humVal - lastShownHum) > 0.05f) {
-        drawValueCard(rightCardRect(),
-                      humIsOutdoor ? "OUTDOOR HUM" : "SENSOR HUM",
-                      String(humVal, 1) + " %", humIsOutdoor, d.cityName);
+        drawValueCard(
+            weatherRightCardRect(),
+            humIsOutdoor ? "OUTDOOR HUM" : "SENSOR HUM",
+            String(humVal, 1) + " %",
+            humIsOutdoor,
+            d.cityName
+        );
+
         lastShownHum = humVal;
     }
+}
+
+static void drawWeatherSettingsPage(const ScreenData& d) {
+    if (pageDirty) {
+        drawPageChrome("Location");
+
+        const char* labels[] = {
+            "Automatic",
+            "Istanbul",
+            "Ankara",
+            "Izmir",
+            "Bursa",
+            "More Cities"
+        };
+
+        for (int i = 0; i < 6; i++) {
+            uint32_t fill = COLOR_CARD;
+            uint32_t text = COLOR_BORDER;
+
+            if (i == 0 && getLocationMode() == LocationMode::AUTO) {
+                fill = COLOR_GREEN;
+                text = TFT_WHITE;
+            }
+
+            if (i >= 1 && i <= 4 &&
+                getLocationMode() == LocationMode::MANUAL) {
+
+                String selectedCity = currentCity;
+
+                if (selectedCity == labels[i]) {
+                    fill = COLOR_GREEN;
+                    text = TFT_WHITE;
+                }
+            }
+
+            drawButton(
+                weatherOptionRect(i),
+                labels[i],
+                fill,
+                COLOR_BORDER,
+                text,
+                1
+            );
+        }
+    }
+
+    drawHeader(d, pageDirty);
+}
+
+static void drawWeatherWebPage(const ScreenData& d) {
+    if (!pageDirty) {
+        drawHeader(d, false);
+        return;
+    }
+
+    drawPageChrome("More Cities");
+
+    String ip;
+
+    if (WiFi.status() == WL_CONNECTED) {
+        ip = WiFi.localIP().toString();
+    } else {
+        ip = WiFi.softAPIP().toString();
+    }
+
+    gfx.setTextDatum(MC_DATUM);
+
+    gfx.setTextColor(COLOR_TEXT, COLOR_BG);
+    gfx.setTextSize(1);
+    gfx.drawString("Open this address in your browser:", gfx.width() / 2, 85);
+
+    gfx.setTextColor(COLOR_GREEN, COLOR_BG);
+    gfx.setTextSize(2);
+    gfx.drawString("http://" + ip, gfx.width() / 2, 120);
+
+    gfx.setTextColor(COLOR_TEXT_DIM, COLOR_BG);
+    gfx.setTextSize(1);
+    gfx.drawString("Search and select another city", gfx.width() / 2, 155);
+
+    drawHeader(d, true);
 }
 
 static void drawDiscoveryPage(const ScreenData& d) {
@@ -386,6 +543,36 @@ void initializeDisplay() {
     gfx.setTextDatum(MC_DATUM);
 }
 
+static void selectWeatherCity(int index) {
+    switch (index) {
+        case 0:
+            setLocationMode(LocationMode::AUTO);
+            break;
+
+        case 1:
+            setWeatherLocation("Istanbul", 41.0082f, 28.9784f);
+            break;
+
+        case 2:
+            setWeatherLocation("Ankara", 39.9334f, 32.8597f);
+            break;
+
+        case 3:
+            setWeatherLocation("Izmir", 38.4237f, 27.1428f);
+            break;
+
+        case 4:
+            setWeatherLocation("Bursa", 40.1828f, 29.0665f);
+            break;
+
+        case 5:
+            setMode(MODE_WEATHER_WEB);
+            return;
+    }
+
+    setMode(MODE_WEATHER);
+}
+
 void handleScreenTouch(int x, int y) {
     switch (currentMode) {
         case MODE_WIFI_SETUP:
@@ -421,7 +608,32 @@ void handleScreenTouch(int x, int y) {
             break;
 
         case MODE_WEATHER:
-            if (backHitRect().contains(x, y))          setMode(MODE_SENSORS);
+            if (backHitRect().contains(x, y)) {
+                setMode(MODE_SENSORS);
+            }
+            else if (weatherSettingsButtonRect().contains(x, y)) {
+                setMode(MODE_WEATHER_SETTINGS);
+            }
+            break;
+
+        case MODE_WEATHER_SETTINGS:
+            if (backHitRect().contains(x, y)) {
+                setMode(MODE_WEATHER);
+            }
+            else {
+                for (int i = 0; i < 6; i++) {
+                    if (weatherOptionRect(i).contains(x, y)) {
+                        selectWeatherCity(i);
+                        break;
+                    }
+                }
+            }
+            break;
+
+        case MODE_WEATHER_WEB:
+            if (backHitRect().contains(x, y)) {
+                setMode(MODE_WEATHER_SETTINGS);
+            }
             break;
 
         case MODE_DISCOVERY:
@@ -434,12 +646,14 @@ void handleScreenTouch(int x, int y) {
 void handleBackAction() {
     switch (currentMode) {
         case MODE_WIFI_SETUP: return;
-        case MODE_CLOCK:      setMode(MODE_HOME);    break;
-        case MODE_HOME:       setMode(MODE_CLOCK);   break;
-        case MODE_SENSORS:    setMode(MODE_HOME);    break;
-        case MODE_LIGHTS:     setMode(MODE_SENSORS); break;
-        case MODE_WEATHER:    setMode(MODE_SENSORS); break;
-        case MODE_DISCOVERY:  setMode(MODE_HOME);    break;
+        case MODE_CLOCK:            setMode(MODE_HOME);             break;
+        case MODE_HOME:             setMode(MODE_CLOCK);            break;
+        case MODE_SENSORS:          setMode(MODE_HOME);             break;
+        case MODE_LIGHTS:           setMode(MODE_SENSORS);          break;
+        case MODE_WEATHER:          setMode(MODE_SENSORS);          break;
+        case MODE_DISCOVERY:        setMode(MODE_HOME);             break;
+        case MODE_WEATHER_SETTINGS: setMode(MODE_WEATHER);          break;
+        case MODE_WEATHER_WEB:      setMode(MODE_WEATHER_SETTINGS); break;
     }
 }
 
@@ -457,13 +671,15 @@ bool isWiFiSetupScreenActive() {
 
 void updateDisplay(const ScreenData& data) {
     switch (currentMode) {
-        case MODE_CLOCK:      drawClockScreen(data);    break;
-        case MODE_HOME:       drawHomePage(data);       break;
-        case MODE_SENSORS:    drawSensorsPage(data);    break;
-        case MODE_LIGHTS:     drawLightsPage(data);     break;
-        case MODE_WEATHER:    drawWeatherPage(data);    break;
-        case MODE_DISCOVERY:  drawDiscoveryPage(data);  break;
-        case MODE_WIFI_SETUP: drawWiFiSetupScreen();    break;
+        case MODE_CLOCK:            drawClockScreen(data);          break;
+        case MODE_HOME:             drawHomePage(data);             break;
+        case MODE_SENSORS:          drawSensorsPage(data);          break;
+        case MODE_LIGHTS:           drawLightsPage(data);           break;
+        case MODE_WEATHER:          drawWeatherPage(data);          break;
+        case MODE_DISCOVERY:        drawDiscoveryPage(data);        break;
+        case MODE_WIFI_SETUP:       drawWiFiSetupScreen();          break;
+        case MODE_WEATHER_SETTINGS: drawWeatherSettingsPage(data);  break;
+        case MODE_WEATHER_WEB:      drawWeatherWebPage(data);       break;
     }
     pageDirty = false;
 }
