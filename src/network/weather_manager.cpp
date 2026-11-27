@@ -7,6 +7,7 @@
 #include <math.h>
 
 #include "weather_providers/open_meteo.h"
+#include "weather_providers/open_weather.h"
 
 //shared weather data
 float currentWeatherTemperature = 0.0f;
@@ -47,22 +48,24 @@ void initializeWeatherManager() {
         return;
     }
 
-    // Load weather provider.
-    uint8_t storedProvider =
-        preferences.getUChar("provider", 0);
+    // Load saved weather provider.
+uint8_t storedProvider =
+    preferences.getUChar("provider", 0);
 
-    if (storedProvider <=
-        static_cast<uint8_t>(WeatherProvider::MGM)) {
-        currentProvider =
-            static_cast<WeatherProvider>(storedProvider);
-    } else {
-        currentProvider = WeatherProvider::OPEN_METEO;
-    }
+if (storedProvider <=
+    static_cast<uint8_t>(WeatherProvider::OPEN_WEATHER)) {
 
-    // Only Open-Meteo is currently implemented.
-    if (currentProvider != WeatherProvider::OPEN_METEO) {
-        currentProvider = WeatherProvider::OPEN_METEO;
-    }
+    currentProvider =
+        static_cast<WeatherProvider>(storedProvider);
+
+} else {
+
+    currentProvider = WeatherProvider::OPEN_METEO;
+
+    Serial.println(
+        "[Weather] Invalid provider. Using Open-Meteo."
+    );
+}
 
     // Load location mode.
     uint8_t storedMode =
@@ -113,7 +116,12 @@ void initializeWeatherManager() {
     preferences.end();
 
     Serial.println("[Weather] Manager initialized.");
-    Serial.println("[Weather] Active provider: Open-Meteo");
+
+    if (currentProvider == WeatherProvider::OPEN_METEO) {
+        Serial.println("[Weather] Active provider: Open-Meteo");
+    } else {
+        Serial.println("[Weather] Active provider: OpenWeather");
+    }
 
     if (currentLocationMode == LocationMode::AUTO) {
         Serial.println("[Weather] Location mode: AUTO");
@@ -223,13 +231,11 @@ WeatherProvider getWeatherProvider() {
 
 bool setWeatherProvider(WeatherProvider provider) {
 
-    // Only implemented providers can currently be selected.
-    if (provider != WeatherProvider::OPEN_METEO) {
+    // Validate the requested provider.
+    if (provider != WeatherProvider::OPEN_METEO &&
+        provider != WeatherProvider::OPEN_WEATHER) {
 
-        Serial.println(
-            "[Weather] Requested provider is not implemented."
-        );
-
+        Serial.println("[Weather] Invalid provider.");
         return false;
     }
 
@@ -240,12 +246,17 @@ bool setWeatherProvider(WeatherProvider provider) {
         return false;
     }
 
-    preferences.putUChar(
+    size_t savedBytes = preferences.putUChar(
         "provider",
         static_cast<uint8_t>(provider)
     );
 
     preferences.end();
+
+    if (savedBytes == 0) {
+        Serial.println("[Weather] Provider could not be saved.");
+        return false;
+    }
 
     currentProvider = provider;
 
@@ -253,9 +264,22 @@ bool setWeatherProvider(WeatherProvider provider) {
     weatherAttempted = false;
     weatherDataAvailable = false;
 
-    Serial.println("[Weather] Provider changed to Open-Meteo.");
+    if (provider == WeatherProvider::OPEN_METEO) {
+        Serial.println("[Weather] Provider changed to Open-Meteo.");
+    } else {
+        Serial.println("[Weather] Provider changed to OpenWeather.");
+    }
 
     return true;
+}
+bool isOpenWeatherApiKeyConfigured() {
+    String apiKey = WeatherProviders::getOpenWeatherApiKey();
+
+    return !apiKey.isEmpty();
+}
+
+bool saveOpenWeatherApiKey(const String& apiKey) {
+    return WeatherProviders::setOpenWeatherApiKey(apiKey);
 }
 
 // LOCATION DETECTION
@@ -366,24 +390,29 @@ void fetchWeatherData() {
 
     switch (currentProvider) {
 
-        case WeatherProvider::OPEN_METEO:
+    case WeatherProvider::OPEN_METEO:
 
-            success = WeatherProviders::fetchOpenMeteo(
-                location,
-                newWeatherData
-            );
+        success = WeatherProviders::fetchOpenMeteo(
+            location,
+            newWeatherData
+        );
 
-            break;
+        break;
 
-        case WeatherProvider::OPEN_WEATHER:
-        case WeatherProvider::MGM:
+    case WeatherProvider::OPEN_WEATHER:
 
-            Serial.println(
-                "[Weather] Selected provider is not implemented."
-            );
+        success = WeatherProviders::fetchOpenWeather(
+            location,
+            newWeatherData
+        );
 
-            break;
-    }
+        break;
+
+    default:
+
+        Serial.println("[Weather] Invalid provider.");
+        break;
+}
 
     if (!success || !newWeatherData.isValid) {
 

@@ -12,6 +12,8 @@ bool fetchOpenMeteo(
     const WeatherLocation& location,
     WeatherData& result
 ) {
+    result = WeatherData{};
+    
     if (WiFi.status() != WL_CONNECTED) {
         Serial.println("[Open-Meteo] WiFi disconnected.");
         return false;

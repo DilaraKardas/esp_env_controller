@@ -8,7 +8,6 @@
 enum class WeatherProvider : uint8_t {
     OPEN_METEO = 0,
     OPEN_WEATHER = 1,
-    MGM = 2
 };
 
 // Location information shared by all providers

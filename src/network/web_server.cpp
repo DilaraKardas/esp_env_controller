@@ -438,6 +438,31 @@ const char PAGE[] PROGMEM = R"rawliteral(
             </div>
         </div>
 
+
+        <div class="card" style="margin-bottom: 20px;">
+            <h3>OpenWeather API Key</h3>
+
+            <p>
+                Enter your OpenWeather API key to enable weather data
+                from OpenWeather.
+            </p>
+
+            <input
+                type="password"
+                id="openWeatherApiKey"
+                placeholder="Enter your API key"
+                autocomplete="off"
+                style="width: 100%; padding: 10px; margin: 10px 0;"
+            >
+
+            <button type="button" onclick="saveOpenWeatherApiKey()">
+                Save API Key
+            </button>
+
+            <p id="apiKeyStatus"></p>
+        </div>
+
+
         <div class="search-title">
             Search for another city
         </div>
@@ -769,6 +794,44 @@ const char PAGE[] PROGMEM = R"rawliteral(
     updateDashboard();
     setInterval(updateDashboard, 2000);
     window.addEventListener("resize", drawChart);
+
+    async function saveOpenWeatherApiKey() {
+            const input = document.getElementById("openWeatherApiKey");
+            const status = document.getElementById("apiKeyStatus");
+
+            const apiKey = input.value.trim();
+
+            if (!apiKey) {
+                status.textContent = "Please enter an API key.";
+                return;
+            }
+
+            status.textContent = "Saving...";
+
+            try {
+                const response = await fetch("/api/weather/api-key", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        apiKey: apiKey
+                    })
+                });
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error(result.error || "Could not save API key.");
+                }
+
+                status.textContent = "API key saved successfully.";
+                input.value = "";
+
+            } catch (error) {
+                status.textContent = "Error: " + error.message;
+            }
+        }
 </script>
 </body>
 </html>
@@ -922,6 +985,7 @@ const char SETUP_PAGE[] PROGMEM = R"rawliteral(
                 message.textContent = "Request failed.";
             }
         });
+
     </script>
 </body>
 </html>
@@ -1153,6 +1217,64 @@ void handleSetWeatherLocation() {
     );
 }
 
+void handleSetOpenWeatherApiKey() {
+    String body = server.arg("plain");
+
+    JsonDocument doc;
+
+    DeserializationError error = deserializeJson(
+        doc,
+        body
+    );
+
+    if (error) {
+        server.send(
+            400,
+            "application/json",
+            "{\"success\":false,\"error\":\"Invalid JSON body.\"}"
+        );
+        return;
+    }
+
+    String apiKey = doc["apiKey"] | "";
+    apiKey.trim();
+
+    if (apiKey.isEmpty()) {
+        server.send(
+            400,
+            "application/json",
+            "{\"success\":false,\"error\":\"API key cannot be empty.\"}"
+        );
+        return;
+    }
+
+    if (apiKey.length() > 128) {
+        server.send(
+            400,
+            "application/json",
+            "{\"success\":false,\"error\":\"API key is too long.\"}"
+        );
+        return;
+    }
+
+    bool success = saveOpenWeatherApiKey(apiKey);
+
+    if (!success) {
+        server.send(
+            500,
+            "application/json",
+            "{\"success\":false,\"error\":\"Could not save API key.\"}"
+        );
+        return;
+    }
+
+    server.send(
+        200,
+        "application/json",
+        "{\"success\":true,\"message\":\"OpenWeather API key saved.\"}"
+    );
+}
+
 // Return WiFi connection status
 void handleStatus() {
     bool connected = WiFi.status() == WL_CONNECTED;
@@ -1250,6 +1372,7 @@ void initializeWebServer() {
 
     server.on("/api/cities/search", HTTP_GET, handleCitySearch);
     server.on("/api/weather/location", HTTP_POST, handleSetWeatherLocation);
+    server.on("/api/weather/api-key", HTTP_POST, handleSetOpenWeatherApiKey);
 
     server.begin();
     Serial.println("Web server started.");

@@ -87,6 +87,20 @@ static Rect weatherSettingsButtonRect() {
     return { gfx.width() - 100, HEADER_H + 5, 88, 30 };
 }
 
+// ===================== Weather menü butonları =====================
+static Rect weatherMenuOptionRect(int index) {
+    const int buttonW = gfx.width() - 40;
+    const int buttonH = 42;
+    const int x = 20;
+    const int y = HEADER_H + 35;
+
+    return { x, y + index * (buttonH + 14), buttonW, buttonH };
+}
+
+static Rect weatherProviderOptionRect(int index) {
+    return weatherMenuOptionRect(index);
+}
+
 static Rect weatherLeftCardRect() {
     int top = HEADER_H + 40;
     int cardW = (gfx.width() - 36) / 2;
@@ -402,6 +416,95 @@ static void drawWeatherPage(const ScreenData& d) {
     }
 }
 
+static void drawWeatherMenuPage(const ScreenData& d) {
+    if (pageDirty) {
+        drawPageChrome("Weather Settings");
+
+        drawButton(
+            weatherMenuOptionRect(0),
+            "Location Settings",
+            COLOR_CARD,
+            COLOR_BORDER,
+            COLOR_BORDER,
+            1
+        );
+
+        drawButton(
+            weatherMenuOptionRect(1),
+            "Weather Provider",
+            COLOR_CARD,
+            COLOR_BORDER,
+            COLOR_BORDER,
+            1
+        );
+    }
+
+    drawHeader(d, pageDirty);
+}
+
+static void drawWeatherProviderPage(const ScreenData& d) {
+    if (pageDirty) {
+        drawPageChrome("Weather Provider");
+
+        // Highlight the currently selected provider.
+        WeatherProvider selectedProvider = getWeatherProvider();
+
+        uint32_t openMeteoFill = COLOR_CARD;
+        uint32_t openMeteoText = COLOR_BORDER;
+
+        uint32_t openWeatherFill = COLOR_CARD;
+        uint32_t openWeatherText = COLOR_BORDER;
+
+        if (selectedProvider == WeatherProvider::OPEN_METEO) {
+            openMeteoFill = COLOR_GREEN;
+            openMeteoText = TFT_WHITE;
+        } else if (selectedProvider == WeatherProvider::OPEN_WEATHER) {
+            openWeatherFill = COLOR_GREEN;
+            openWeatherText = TFT_WHITE;
+        }
+
+        drawButton(
+            weatherProviderOptionRect(0),
+            "Open-Meteo",
+            openMeteoFill,
+            COLOR_BORDER,
+            openMeteoText,
+            2
+        );
+
+        drawButton(
+            weatherProviderOptionRect(1),
+            "OpenWeather",
+            openWeatherFill,
+            COLOR_BORDER,
+            openWeatherText,
+            2
+        );
+    }
+
+    drawHeader(d, pageDirty);
+}
+
+static void drawWeatherApiKeyRequiredPage(const ScreenData& d) {
+    if (pageDirty) {
+        drawPageChrome("API Key Required");
+
+        gfx.setTextDatum(MC_DATUM);
+
+        gfx.setTextColor(COLOR_BORDER, COLOR_BG);
+        gfx.setTextSize(2);
+        gfx.drawString("OpenWeather", gfx.width() / 2, 95);
+
+        gfx.setTextColor(COLOR_TEXT, COLOR_BG);
+        gfx.setTextSize(1);
+        gfx.drawString("API key is not configured.", gfx.width() / 2, 130);
+        gfx.drawString("Please add your API key", gfx.width() / 2, 155);
+        gfx.drawString("through the web dashboard.", gfx.width() / 2, 175);
+    }
+
+    drawHeader(d, pageDirty);
+}
+
 static void drawWeatherSettingsPage(const ScreenData& d) {
     if (pageDirty) {
         drawPageChrome("Location");
@@ -612,7 +715,45 @@ void handleScreenTouch(int x, int y) {
                 setMode(MODE_SENSORS);
             }
             else if (weatherSettingsButtonRect().contains(x, y)) {
+                setMode(MODE_WEATHER_MENU);
+            }
+            break;
+
+        case MODE_WEATHER_MENU:
+            if (backHitRect().contains(x, y)) {
+                setMode(MODE_WEATHER);
+            }
+            else if (weatherMenuOptionRect(0).contains(x, y)) {
                 setMode(MODE_WEATHER_SETTINGS);
+            }
+            else if (weatherMenuOptionRect(1).contains(x, y)) {
+                setMode(MODE_WEATHER_PROVIDER);
+            }
+            break;
+
+        case MODE_WEATHER_PROVIDER:
+            if (backHitRect().contains(x, y)) {
+                setMode(MODE_WEATHER_MENU);
+            }
+            else if (weatherProviderOptionRect(0).contains(x, y)) {
+                if (setWeatherProvider(WeatherProvider::OPEN_METEO)) {
+                    setMode(MODE_WEATHER);
+                }
+            }
+            else if (weatherProviderOptionRect(1).contains(x, y)) {
+
+                if (!isOpenWeatherApiKeyConfigured()) {
+                    setMode(MODE_WEATHER_API_KEY_REQUIRED);
+                }
+                else if (setWeatherProvider(WeatherProvider::OPEN_WEATHER)) {
+                    setMode(MODE_WEATHER);
+                }
+            }
+            break;
+
+        case MODE_WEATHER_API_KEY_REQUIRED:
+            if (backHitRect().contains(x, y)) {
+                setMode(MODE_WEATHER_PROVIDER);
             }
             break;
 
@@ -646,14 +787,17 @@ void handleScreenTouch(int x, int y) {
 void handleBackAction() {
     switch (currentMode) {
         case MODE_WIFI_SETUP: return;
-        case MODE_CLOCK:            setMode(MODE_HOME);             break;
-        case MODE_HOME:             setMode(MODE_CLOCK);            break;
-        case MODE_SENSORS:          setMode(MODE_HOME);             break;
-        case MODE_LIGHTS:           setMode(MODE_SENSORS);          break;
-        case MODE_WEATHER:          setMode(MODE_SENSORS);          break;
-        case MODE_DISCOVERY:        setMode(MODE_HOME);             break;
-        case MODE_WEATHER_SETTINGS: setMode(MODE_WEATHER);          break;
-        case MODE_WEATHER_WEB:      setMode(MODE_WEATHER_SETTINGS); break;
+        case MODE_CLOCK:                        setMode(MODE_HOME);                         break;
+        case MODE_HOME:                         setMode(MODE_CLOCK);                        break;
+        case MODE_SENSORS:                      setMode(MODE_HOME);                         break;
+        case MODE_LIGHTS:                       setMode(MODE_SENSORS);                      break;
+        case MODE_WEATHER:                      setMode(MODE_SENSORS);                      break;
+        case MODE_DISCOVERY:                    setMode(MODE_HOME);                         break;
+        case MODE_WEATHER_SETTINGS:             setMode(MODE_WEATHER);                      break;
+        case MODE_WEATHER_WEB:                  setMode(MODE_WEATHER_SETTINGS);             break;
+        case MODE_WEATHER_MENU:                 setMode(MODE_WEATHER);                      break;
+        case MODE_WEATHER_PROVIDER:             setMode(MODE_WEATHER_MENU);                 break;
+        case MODE_WEATHER_API_KEY_REQUIRED:     setMode(MODE_WEATHER_PROVIDER);             break;
     }
 }
 
@@ -671,15 +815,18 @@ bool isWiFiSetupScreenActive() {
 
 void updateDisplay(const ScreenData& data) {
     switch (currentMode) {
-        case MODE_CLOCK:            drawClockScreen(data);          break;
-        case MODE_HOME:             drawHomePage(data);             break;
-        case MODE_SENSORS:          drawSensorsPage(data);          break;
-        case MODE_LIGHTS:           drawLightsPage(data);           break;
-        case MODE_WEATHER:          drawWeatherPage(data);          break;
-        case MODE_DISCOVERY:        drawDiscoveryPage(data);        break;
-        case MODE_WIFI_SETUP:       drawWiFiSetupScreen();          break;
-        case MODE_WEATHER_SETTINGS: drawWeatherSettingsPage(data);  break;
-        case MODE_WEATHER_WEB:      drawWeatherWebPage(data);       break;
+        case MODE_CLOCK:                        drawClockScreen(data);                  break;
+        case MODE_HOME:                         drawHomePage(data);                     break;
+        case MODE_SENSORS:                      drawSensorsPage(data);                  break;
+        case MODE_LIGHTS:                       drawLightsPage(data);                   break;
+        case MODE_WEATHER:                      drawWeatherPage(data);                  break;
+        case MODE_DISCOVERY:                    drawDiscoveryPage(data);                break;
+        case MODE_WIFI_SETUP:                   drawWiFiSetupScreen();                  break;
+        case MODE_WEATHER_MENU:                 drawWeatherMenuPage(data);              break;
+        case MODE_WEATHER_PROVIDER:             drawWeatherProviderPage(data);          break;
+        case MODE_WEATHER_SETTINGS:             drawWeatherSettingsPage(data);          break;
+        case MODE_WEATHER_WEB:                  drawWeatherWebPage(data);               break;
+        case MODE_WEATHER_API_KEY_REQUIRED:     drawWeatherApiKeyRequiredPage(data);    break;
     }
     pageDirty = false;
 }

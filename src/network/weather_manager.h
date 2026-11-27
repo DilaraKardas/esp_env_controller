@@ -34,6 +34,8 @@ void initializeWeatherManager();
 // Provider selection
 WeatherProvider getWeatherProvider();
 bool setWeatherProvider(WeatherProvider provider);
+bool isOpenWeatherApiKeyConfigured();
+bool saveOpenWeatherApiKey(const String& apiKey);
 
 // Location and weather operations
 bool fetchLocationFromIP();
